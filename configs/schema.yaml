@@ -1,0 +1,48 @@
+data:
+  path: string
+  target: string
+  positive_class: any
+  task: [classification, regression]
+
+cleaning:
+  drop_duplicates: boolean
+  impute:
+    numeric: [mean, median, mode]
+    categorical: [most_frequent, constant]
+  outliers:
+    method: [none, iqr, zscore]
+    clip: boolean
+  drop_columns: list
+
+features:
+  categorical:
+    encoding: [onehot, target, ordinal]
+    handle_unknown: [ignore, error]
+  numeric:
+    scaling: [standard, minmax, robust, none]
+  selection:
+    method: [none, variance, mutual_info]
+    k_best: int
+  pca:
+    enabled: boolean
+    n_components: int
+
+split:
+  strategy: [random, stratified]
+  test_size: float
+  random_state: int
+
+model:
+  candidates:
+    - algorithm:
+        [logistic_regression, random_forest, xgboost, gradient_boosting, svm]
+      hyperparameters: object
+  tuning:
+    method: [grid_search, random_search]
+    n_trials: int
+    cv: int
+    scoring: [accuracy, f1, roc_auc, precision, recall]
+
+evaluation:
+  metrics: list
+  threshold_tuning: boolean
