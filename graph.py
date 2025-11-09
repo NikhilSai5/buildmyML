@@ -1,83 +1,127 @@
 # graph.py
-"""
-LangGraph orchestration for the AutoML pipeline builder.
 
-This graph connects all individual agents in sequence:
-    1. analysis_agent       → EDA summary
-    2. data_agent           → Cleaning + feature plan
-    3. training_agent       → Model + hyperparameters
-    4. evaluation_agent     → Honest model evaluation
+"""
+LangGraph orchestration for the buildmyML pipeline.
+
+Pipeline Steps:
+    1. DataLoaderAgent           → Load dataset
+    2. PreprocessorAgent         → Clean + preprocess dataset
+    3. FeatureEngineeringAgent   → Encode, scale, create features
+    4. ModelSelectorAgent        → Use LLM to select best ML models
 """
 
 from langgraph.graph import StateGraph, START, END
-from state.pipeline_state import PipelineState
 from utils.logger import get_logger
+from state.pipeline_state import PipelineState
 
-# Import all agents
-from agents.analysis_agent import run_analysis_agent
-from agents.data_agent import run_data_agent
-from agents.training_agent import run_training_agent
-from agents.evaluation_agent import run_evaluation_agent
+# ✅ Import agents
+from agents.data_loader_agent import DataLoaderAgent
+from agents.preprocessor_agent import PreprocessorAgent
+from agents.feature_agent import FeatureEngineeringAgent
+from agents.model_selector_agent import ModelSelectorAgent
 
-
-# Initialize logger
 logger = get_logger("LangGraph")
 
+# ---------------------------
+# ✅ Create Agent Instances
+# ---------------------------
+loader = DataLoaderAgent()
+preprocessor = PreprocessorAgent()
+feature_engineer = FeatureEngineeringAgent()
+model_selector = ModelSelectorAgent()
 
-# Define graph function
+
+# ---------------------------
+# ✅ Wrapper Functions (Nodes)
+# ---------------------------
+
+def run_data_loader(state: PipelineState) -> PipelineState:
+    """Step 1: Load dataset"""
+    logger.info("📥 Running DataLoaderAgent...")
+    df = loader.load_file(state.dataset_path)
+    state.data = df
+    logger.info(f"✅ Data loaded → {df.shape}")
+    return state
+
+
+def run_preprocessor(state: PipelineState) -> PipelineState:
+    """Step 2: Clean + preprocess"""
+    logger.info("🧹 Running PreprocessorAgent...")
+    df = preprocessor.preprocess()
+    state.data = df
+    logger.info("✅ Preprocessing completed")
+    return state
+
+
+def run_feature_engineering(state: PipelineState) -> PipelineState:
+    """Step 3: Feature Engineering"""
+    logger.info("🔧 Running FeatureEngineeringAgent...")
+    df = feature_engineer.feature_engineer()
+    state.data = df
+    logger.info(f"✅ Feature engineering completed → {df.shape}")
+    return state
+
+
+def run_model_selector(state: PipelineState) -> PipelineState:
+    """Step 4: Model Selection via Gemini LLM"""
+    logger.info("🤖 Running ModelSelectorAgent...")
+    model_plan = model_selector.model_select()
+    state.model_plan = model_plan
+    logger.info("✅ Model Selection completed")
+    return state
+
+
+# ---------------------------
+# ✅ Build Graph Definition
+# ---------------------------
+
 def build_graph() -> StateGraph:
-    """
-    Builds and compiles the LangGraph pipeline graph.
-    """
+    """Build the 4-step LangGraph pipeline"""
+
     logger.info("⚙️ Building LangGraph pipeline...")
+
     workflow = StateGraph(PipelineState)
 
-    # Add agent nodes
-    workflow.add_node("AnalysisAgent", run_analysis_agent)
-    workflow.add_node("DataAgent", run_data_agent)
-    workflow.add_node("TrainingAgent", run_training_agent)
-    workflow.add_node("EvaluationAgent", run_evaluation_agent)
+    # ✅ Add nodes for each agent
+    workflow.add_node("DataLoaderAgent", run_data_loader)
+    workflow.add_node("PreprocessorAgent", run_preprocessor)
+    workflow.add_node("FeatureEngineeringAgent", run_feature_engineering)
+    workflow.add_node("ModelSelectorAgent", run_model_selector)
 
-    # Define flow: START → Analysis → Data → Training → Evaluation → END
-    workflow.add_edge(START, "AnalysisAgent")
-    workflow.add_edge("AnalysisAgent", "DataAgent")
-    workflow.add_edge("DataAgent", "TrainingAgent")
-    workflow.add_edge("TrainingAgent", "EvaluationAgent")
-    workflow.add_edge("EvaluationAgent", END)
+    # ✅ Define DAG flow
+    workflow.add_edge(START, "DataLoaderAgent")
+    workflow.add_edge("DataLoaderAgent", "PreprocessorAgent")
+    workflow.add_edge("PreprocessorAgent", "FeatureEngineeringAgent")
+    workflow.add_edge("FeatureEngineeringAgent", "ModelSelectorAgent")
+    workflow.add_edge("ModelSelectorAgent", END)
 
-    # Compile final executable graph
-    compiled_graph = workflow.compile()
-    logger.info("✅ LangGraph pipeline compiled successfully.")
-    return compiled_graph
+    compiled = workflow.compile()
 
+    logger.info("✅ LangGraph pipeline compiled successfully")
+    return compiled
+
+
+# ---------------------------
+# ✅ Execute Full Pipeline
+# ---------------------------
 
 def run_pipeline_graph(dataset_path: str):
-    """
-    Executes the full pipeline graph sequentially.
-    Called from main.py or CLI.
-    """
-    logger.info(f"🚀 Starting AutoML pipeline for dataset: {dataset_path}")
+    """Run the full automated pipeline"""
+    logger.info(f"🚀 Running pipeline for dataset: {dataset_path}")
 
-    # Initialize pipeline state
     state = PipelineState(dataset_path=dataset_path)
 
-    # Build and execute graph
     workflow = build_graph()
     final_state = workflow.invoke(state)
 
-    logger.info("🎯 Pipeline execution complete.")
-    logger.info(f"EDA Summary Keys: {list(final_state.eda_summary.keys())}")
-    logger.info(f"Cleaning Plan: {bool(final_state.cleaning_plan)}")
-    logger.info(f"Model Plan: {bool(final_state.model_plan)}")
-    logger.info(f"Evaluation Report: {bool(final_state.evaluation_report)}")
+    logger.info("🎉 Pipeline execution complete")
+    logger.info(f"✅ Engineered Dataset Shape: {final_state.data.shape}")
+    logger.info(f"✅ LLM Model Plan: {final_state.model_plan}")
 
     return final_state
 
 
-# Optional: run standalone for quick test
+# Standalone test
 if __name__ == "__main__":
-    sample_path = "data/raw/heart.csv"
-    if not sample_path:
-        logger.error("Dataset path not provided.")
-    else:
-        run_pipeline_graph(sample_path)
+    sample = "uploaded_files/sample.csv"
+    run_pipeline_graph(sample)

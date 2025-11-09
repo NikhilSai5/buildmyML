@@ -1,27 +1,15 @@
 # utils/io.py
-import pandas as pd
-import yaml
 
-def load_dataset(path: str) -> pd.DataFrame:
-    if path.endswith(".csv"):
-        return pd.read_csv(path)
-    elif path.endswith(".parquet"):
-        return pd.read_parquet(path)
-    else:
-        raise ValueError(f"Unsupported file type: {path}")
+import os
 
-def save_yaml(obj, path: str):
-    with open(path, "w") as f:
-        yaml.safe_dump(obj, f, sort_keys=False)
+UPLOAD_DIR = "uploaded_files"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-def load_yaml(path: str):
-    with open(path, "r") as f:
-        return yaml.safe_load(f)
+def save_upload_file(upload_file, filename: str) -> str:
+    """Save uploaded file to disk and return the file path."""
+    file_path = os.path.join(UPLOAD_DIR, filename)
 
-def save_model(model, path: str):
-    import joblib
-    joblib.dump(model, path)
+    with open(file_path, "wb") as f:
+        f.write(upload_file.read())
 
-def load_model(path: str):
-    import joblib
-    return joblib.load(path)
+    return file_path
